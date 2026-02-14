@@ -71,10 +71,15 @@ class MessageType(str, Enum):
 
 class NotificationType(str, Enum):
     TASK_CREATED = "task_created"
-    TASK_REMINDER = "task_reminder" 
+    TASK_REMINDER = "task_reminder"
     TASK_COMPLETED = "task_completed"
     TASK_OVERDUE = "task_overdue"
     TASK_UPDATED = "task_updated"
+
+class BomStatus(str, Enum):
+    DRAFT = "draft"
+    ACTIVE = "active"
+    ARCHIVED = "archived"
 
 
 # ==================== MODELS ====================
@@ -496,6 +501,61 @@ class ActivityLog(BaseModel):
     action: str  # "created", "commented", "status_changed", "assigned", etc.
     details: str
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+# BoM (Bill of Materials) Models
+class BomItemCreate(BaseModel):
+    material_id: str
+    material_name: str
+    category: str
+    quantity_per_unit: float
+    unit: str
+    unit_cost: float
+    wastage_percent: float = 0.0
+    notes: Optional[str] = ""
+
+class BomItem(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    material_id: str
+    material_name: str
+    category: str
+    quantity_per_unit: float
+    unit: str
+    unit_cost: float
+    wastage_percent: float = 0.0
+    total_cost_per_unit: float = 0.0
+    notes: Optional[str] = ""
+
+class BomCreate(BaseModel):
+    product_name: str
+    style_number: str
+    garment_type: str
+    description: Optional[str] = ""
+    items: List[BomItemCreate] = []
+
+class Bom(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    product_name: str
+    style_number: str
+    garment_type: str
+    description: Optional[str] = ""
+    status: BomStatus = BomStatus.DRAFT
+    items: List[BomItem] = []
+    total_cost_per_unit: float = 0.0
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class BomUpdate(BaseModel):
+    product_name: Optional[str] = None
+    style_number: Optional[str] = None
+    garment_type: Optional[str] = None
+    description: Optional[str] = None
+    status: Optional[str] = None
+    items: Optional[List[BomItemCreate]] = None
 
 
 # ==================== HELPER FUNCTIONS ====================
@@ -1333,6 +1393,176 @@ async def get_task_completions(task_id: str):
     ).sort("completed_at", -1).to_list(1000)
     completions = [deserialize_doc(comp) for comp in completions]
     return completions
+
+
+# ==================== BOM (BILL OF MATERIALS) ROUTES ====================
+
+def calculate_bom_items(items_input: List[BomItemCreate]) -> tuple:
+    """Calculate costs for BoM items and return (processed_items, total_cost)"""
+    processed_items = []
+    total_cost = 0.0
+    for item_input in items_input:
+        item = BomItem(**item_input.model_dump())
+        effective_qty = item.quantity_per_unit * (1 + item.wastage_percent / 100)
+        item.total_cost_per_unit = round(effective_qty * item.unit_cost, 4)
+        total_cost += item.total_cost_per_unit
+        processed_items.append(item)
+    return processed_items, round(total_cost, 4)
+
+
+@api_router.post("/boms")
+async def create_bom(bom_input: BomCreate):
+    processed_items, total_cost = calculate_bom_items(bom_input.items)
+    bom = Bom(
+        product_name=bom_input.product_name,
+        style_number=bom_input.style_number,
+        garment_type=bom_input.garment_type,
+        description=bom_input.description or "",
+        items=processed_items,
+        total_cost_per_unit=total_cost,
+    )
+    doc = bom.model_dump()
+    doc['items'] = [item.model_dump() for item in bom.items]
+    doc = serialize_doc(doc)
+    await db.boms.insert_one(doc)
+    return doc
+
+
+@api_router.get("/boms")
+async def get_boms(status: Optional[str] = None, style_number: Optional[str] = None):
+    query = {}
+    if status:
+        query['status'] = status
+    if style_number:
+        query['style_number'] = style_number
+    boms = await db.boms.find(query, {"_id": 0}).sort("created_at", -1).to_list(1000)
+    boms = [deserialize_doc(bom) for bom in boms]
+    return boms
+
+
+@api_router.get("/boms/{bom_id}")
+async def get_bom(bom_id: str):
+    bom = await db.boms.find_one({"id": bom_id}, {"_id": 0})
+    if not bom:
+        raise HTTPException(status_code=404, detail="BoM not found")
+    return deserialize_doc(bom)
+
+
+@api_router.put("/boms/{bom_id}")
+async def update_bom(bom_id: str, bom_update: BomUpdate):
+    existing = await db.boms.find_one({"id": bom_id}, {"_id": 0})
+    if not existing:
+        raise HTTPException(status_code=404, detail="BoM not found")
+
+    update_data = {"updated_at": datetime.now(timezone.utc).isoformat()}
+
+    if bom_update.product_name is not None:
+        update_data['product_name'] = bom_update.product_name
+    if bom_update.style_number is not None:
+        update_data['style_number'] = bom_update.style_number
+    if bom_update.garment_type is not None:
+        update_data['garment_type'] = bom_update.garment_type
+    if bom_update.description is not None:
+        update_data['description'] = bom_update.description
+    if bom_update.status is not None:
+        update_data['status'] = bom_update.status
+
+    if bom_update.items is not None:
+        processed_items, total_cost = calculate_bom_items(bom_update.items)
+        update_data['items'] = [item.model_dump() for item in processed_items]
+        for i, item_dict in enumerate(update_data['items']):
+            update_data['items'][i] = serialize_doc(item_dict)
+        update_data['total_cost_per_unit'] = total_cost
+
+    result = await db.boms.update_one({"id": bom_id}, {"$set": update_data})
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="BoM not found")
+
+    updated = await db.boms.find_one({"id": bom_id}, {"_id": 0})
+    return deserialize_doc(updated)
+
+
+@api_router.delete("/boms/{bom_id}")
+async def delete_bom(bom_id: str):
+    result = await db.boms.delete_one({"id": bom_id})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="BoM not found")
+    return {"message": "BoM deleted successfully"}
+
+
+@api_router.get("/boms/{bom_id}/requirements")
+async def get_bom_requirements(bom_id: str, order_quantity: int = 1):
+    """Calculate material requirements for a given order quantity"""
+    bom = await db.boms.find_one({"id": bom_id}, {"_id": 0})
+    if not bom:
+        raise HTTPException(status_code=404, detail="BoM not found")
+
+    requirements = []
+    total_order_cost = 0.0
+    for item in bom.get('items', []):
+        effective_qty = item['quantity_per_unit'] * (1 + item.get('wastage_percent', 0) / 100)
+        total_qty_needed = round(effective_qty * order_quantity, 4)
+        total_item_cost = round(total_qty_needed * item['unit_cost'], 4)
+        total_order_cost += total_item_cost
+
+        # Check current stock
+        material = await db.materials.find_one({"id": item['material_id']}, {"_id": 0})
+        current_stock = material['quantity'] if material else 0
+        shortage = max(0, total_qty_needed - current_stock)
+
+        requirements.append({
+            "material_id": item['material_id'],
+            "material_name": item['material_name'],
+            "category": item['category'],
+            "unit": item['unit'],
+            "quantity_per_unit": item['quantity_per_unit'],
+            "wastage_percent": item.get('wastage_percent', 0),
+            "total_quantity_needed": total_qty_needed,
+            "current_stock": current_stock,
+            "shortage": shortage,
+            "unit_cost": item['unit_cost'],
+            "total_cost": total_item_cost,
+        })
+
+    return {
+        "bom_id": bom_id,
+        "product_name": bom['product_name'],
+        "style_number": bom['style_number'],
+        "order_quantity": order_quantity,
+        "requirements": requirements,
+        "total_order_cost": round(total_order_cost, 4),
+        "cost_per_unit": bom.get('total_cost_per_unit', 0),
+    }
+
+
+@api_router.post("/boms/{bom_id}/duplicate")
+async def duplicate_bom(bom_id: str):
+    """Duplicate an existing BoM as a new draft"""
+    existing = await db.boms.find_one({"id": bom_id}, {"_id": 0})
+    if not existing:
+        raise HTTPException(status_code=404, detail="BoM not found")
+
+    new_id = str(uuid.uuid4())
+    now = datetime.now(timezone.utc).isoformat()
+
+    new_bom = {**existing}
+    new_bom['id'] = new_id
+    new_bom['product_name'] = existing['product_name'] + " (Copy)"
+    new_bom['status'] = "draft"
+    new_bom['created_at'] = now
+    new_bom['updated_at'] = now
+
+    # Generate new IDs for items
+    new_items = []
+    for item in new_bom.get('items', []):
+        new_item = {**item}
+        new_item['id'] = str(uuid.uuid4())
+        new_items.append(new_item)
+    new_bom['items'] = new_items
+
+    await db.boms.insert_one(new_bom)
+    del new_bom['_id']
+    return new_bom
 
 
 # ==================== ANALYTICS ROUTES ====================

@@ -77,6 +77,15 @@ const GarmentForge = () => {
       features: ["Interactive Notifications", "Group Chat Integration", "File Attachments (6MB)", "Recurring Tasks"]
     },
     {
+      title: "Bill of Materials",
+      icon: "📑",
+      description: "Define material recipes and cost breakdowns per product",
+      path: "/bom",
+      color: "from-rose-500 to-rose-600",
+      stats: "Product Recipes",
+      features: ["Material Recipe per Style", "Cost Calculation", "Wastage Tracking", "Requirements Calculator"]
+    },
+    {
       title: "Inventory & Materials",
       icon: "📦",
       description: "Material tracking with smart alerts",
@@ -127,6 +136,7 @@ const GarmentForge = () => {
     { icon: "🆕", label: "New Order", path: "/orders", color: "bg-blue-500" },
     { icon: "▶️", label: "Start Production", path: "/production", color: "bg-green-500" },
     { icon: "📋", label: "Create Task", path: "/tasks", color: "bg-purple-500" },
+    { icon: "📑", label: "Create BoM", path: "/bom", color: "bg-rose-500" },
     { icon: "📦", label: "Add Material", path: "/inventory", color: "bg-yellow-500" },
     { icon: "✅", label: "QC Check", path: "/quality", color: "bg-emerald-500" },
     { icon: "👤", label: "Add Employee", path: "/employees", color: "bg-indigo-500" },

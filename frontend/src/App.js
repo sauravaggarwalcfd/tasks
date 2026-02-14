@@ -22,6 +22,7 @@ import Messages from './pages/Messages';
 import Groups from './pages/Groups';
 import Notifications from './pages/Notifications';
 import Suppliers from './pages/Suppliers';
+import BillOfMaterials from './pages/BillOfMaterials';
 
 const Layout = ({ children }) => {
   const location = useLocation();
@@ -55,6 +56,10 @@ const Layout = ({ children }) => {
           <Link to="/production" className={`flex items-center px-6 py-3 hover:bg-blue-800 transition ${isActive('/production')}`}>
             <span className="mr-3">⚙️</span>
             <span>Production</span>
+          </Link>
+          <Link to="/bom" className={`flex items-center px-6 py-3 hover:bg-blue-800 transition ${isActive('/bom')}`}>
+            <span className="mr-3">📑</span>
+            <span>Bill of Materials</span>
           </Link>
           <Link to="/inventory" className={`flex items-center px-6 py-3 hover:bg-blue-800 transition ${isActive('/inventory')}`}>
             <span className="mr-3">📋</span>
@@ -127,6 +132,7 @@ function App() {
             <Route path="/original" element={<Dashboard />} />
             <Route path="/orders" element={<Orders />} />
             <Route path="/production" element={<Production />} />
+            <Route path="/bom" element={<BillOfMaterials />} />
             <Route path="/inventory" element={<Inventory />} />
             <Route path="/suppliers" element={<Suppliers />} />
             <Route path="/quality" element={<Quality />} />

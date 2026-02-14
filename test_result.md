@@ -101,3 +101,110 @@
 #====================================================================================================
 # Testing Data - Main Agent and testing sub agent both should log testing data below this section
 #====================================================================================================
+
+user_problem_statement: "Develop Google Apps Script-like BoM (Bill of Materials) entry system for production data management in Google Sheets style within the existing Factory Management System"
+
+backend:
+  - task: "BoM CRUD API endpoints"
+    implemented: true
+    working: "NA"
+    file: "backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Implemented POST/GET/PUT/DELETE /api/boms endpoints with BomCreate, Bom, BomUpdate models. Includes BomItem nested model with material_id, quantity_per_unit, wastage_percent, unit_cost, and auto-calculated total_cost_per_unit."
+
+  - task: "BoM Requirements Calculator API"
+    implemented: true
+    working: "NA"
+    file: "backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Implemented GET /api/boms/{bom_id}/requirements?order_quantity=N endpoint. Calculates total material requirements for given order quantity, checks current stock levels, identifies shortages, computes total order cost."
+
+  - task: "BoM Duplicate API"
+    implemented: true
+    working: "NA"
+    file: "backend/server.py"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Implemented POST /api/boms/{bom_id}/duplicate endpoint. Creates a copy of existing BoM as draft with new IDs."
+
+frontend:
+  - task: "BoM List Page with search/filter"
+    implemented: true
+    working: "NA"
+    file: "frontend/src/pages/BillOfMaterials.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Created BillOfMaterials.js page with table listing all BoMs, search by product/style/type, filter by status (draft/active/archived), summary cards, inline status change dropdown."
+
+  - task: "BoM Create/Edit Form"
+    implemented: true
+    working: "NA"
+    file: "frontend/src/pages/BillOfMaterials.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Form with product name, style number, garment type, description. Dynamic material items with material dropdown (from inventory), quantity per unit, wastage %, auto-calculated item and total costs. Add/remove items dynamically."
+
+  - task: "BoM Detail View with Requirements Calculator"
+    implemented: true
+    working: "NA"
+    file: "frontend/src/pages/BillOfMaterials.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Detail view shows all BoM items in table with costs. Requirements calculator takes order quantity, calls API, shows total material needed, current stock, shortages highlighted in red, and total order cost."
+
+  - task: "BoM Navigation and Dashboard Integration"
+    implemented: true
+    working: "NA"
+    file: "frontend/src/App.js"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Added Bill of Materials link to sidebar navigation, route /bom in App.js, module card in GarmentForge dashboard with quick action button."
+
+metadata:
+  created_by: "main_agent"
+  version: "1.0"
+  test_sequence: 0
+  run_ui: false
+
+test_plan:
+  current_focus:
+    - "BoM CRUD API endpoints"
+    - "BoM Create/Edit Form"
+    - "BoM Detail View with Requirements Calculator"
+  stuck_tasks: []
+  test_all: true
+  test_priority: "high_first"
+
+agent_communication:
+    - agent: "main"
+      message: "Implemented complete Bill of Materials module. Backend has full CRUD with cost calculation, requirements calculator, and duplicate endpoints. Frontend has list view with search/filter, create/edit form with dynamic material items from inventory, detail view with material requirements calculator that shows stock shortages. All integrated into sidebar nav and dashboard."
